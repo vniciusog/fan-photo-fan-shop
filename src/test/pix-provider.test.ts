@@ -12,7 +12,7 @@ describe("Falhas da FlevoPay", () => {
   it("identifica a recusa 400 do TenantBank sem expor dados privados", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "error", message: "Não foi possível processar seu pagamento.", acquirer: "TenantBank", customer: { document: "private-document" } }), { status: 400 })));
     await expect(requestPixProvider("/api/v1/transaction", { method: "POST" })).rejects.toThrow("A FlevoPay recusou a geração do Pix");
-    expect(console.error).toHaveBeenCalledWith("FlevoPay request failed", { status: 400, message: "Não foi possível processar seu pagamento.", acquirer: "TenantBank" });
+    expect(console.error).toHaveBeenCalledWith("FlevoPay request failed", { status: 400, message: "Não foi possível processar seu pagamento.", acquirer: "TenantBank", via: "gateway", server: null });
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("private-document");
   });
   it("reconhece recusa mesmo com resposta HTTP 200", async () => {

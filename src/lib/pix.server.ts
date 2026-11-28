@@ -30,7 +30,7 @@ export async function requestPixProvider(path: string, init: RequestInit = {}) {
   try { const parsed: unknown = JSON.parse(text); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>; } catch { /* Handle malformed responses below. */ }
   if (!res.ok || payload?.["status"] === "error") {
     // Provider failure fields only: never log customer data, credentials or QR payloads.
-    console.error("FlevoPay request failed", { status: res.status, message: typeof payload?.["message"] === "string" ? payload["message"] : "Resposta inválida", acquirer: typeof payload?.["acquirer"] === "string" ? payload["acquirer"] : null });
+    console.error("FlevoPay request failed", { status: res.status, message: typeof payload?.["message"] === "string" ? payload["message"] : "Resposta inválida", acquirer: typeof payload?.["acquirer"] === "string" ? payload["acquirer"] : null, via: direct ? "direct" : "gateway", server: res.headers.get("server"), ...(payload ? {} : { body: text.slice(0, 160) }) });
     if (res.status === 400 || res.status === 422 || payload?.["status"] === "error") throw new Error("A FlevoPay recusou a geração do Pix. Entre em contato com a loja para verificar o pagamento.");
     throw new Error("O serviço Pix está indisponível no momento. Entre em contato com a loja.");
   }
