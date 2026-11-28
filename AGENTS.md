@@ -36,3 +36,4 @@ use the editor.
 - Pix notifications require a per-order callback capability and validated order identifiers; payment confirmation never comes from a client-selected status.
 - Handle FlevoPay failures consistently for creation and polling, logging only failure fields and returning safe messages, so diagnostics never expose customer data or credentials.
 - Load the TikTok base pixel through the root observer only after the shared advertising gate permits it; send one page visit per pathname and revoke on opt-out, so SSR, duplicate mounts and blocked visits never emit advertising events.
+- FlevoPay calls use the project's own FLEVOPAY_API_KEY (X-API-Key, official host pagamento-processador.org.ua) when set, falling back to the workspace connector gateway, because the user's workspace role cannot create connector connections.

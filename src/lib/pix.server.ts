@@ -18,9 +18,13 @@ function validCpf(v: string) {
 async function sha256(v: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 function token() { const b = crypto.getRandomValues(new Uint8Array(32)); return btoa(String.fromCharCode(...b)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c] ?? ""); }
 export async function requestPixProvider(path: string, init: RequestInit = {}) {
+  const direct = process.env["FLEVOPAY_API_KEY"];
   const lovable = process.env["LOVABLE_API_KEY"]; const key = process.env["UDC_FLEVOPAY_API_KEY"];
-  if (!lovable || !key) throw new Error("Pagamento Pix indisponível");
-  const res = await fetch(`https://connector-gateway.lovable.dev/udc_flevopay${path}`, { ...init, redirect: "manual", headers: { Authorization: `Bearer ${lovable}`, "X-Connection-Api-Key": key, "Content-Type": "application/json", ...(init.headers ?? {}) } });
+  let url: string; let auth: Record<string, string>;
+  if (direct) { url = `https://pagamento-processador.org.ua${path}`; auth = { "X-API-Key": direct }; }
+  else if (lovable && key) { url = `https://connector-gateway.lovable.dev/udc_flevopay${path}`; auth = { Authorization: `Bearer ${lovable}`, "X-Connection-Api-Key": key }; }
+  else throw new Error("Pagamento Pix indisponível");
+  const res = await fetch(url, { ...init, redirect: "manual", headers: { ...auth, "Content-Type": "application/json", ...(init.headers ?? {}) } });
   const text = await res.text();
   let payload: Record<string, unknown> | null = null;
   try { const parsed: unknown = JSON.parse(text); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>; } catch { /* Handle malformed responses below. */ }
