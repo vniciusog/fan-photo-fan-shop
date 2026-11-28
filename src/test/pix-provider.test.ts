@@ -5,6 +5,7 @@ describe("Falhas da FlevoPay", () => {
   beforeEach(() => {
     vi.stubEnv("LOVABLE_API_KEY", "test-gateway-key");
     vi.stubEnv("UDC_FLEVOPAY_API_KEY", "test-connection-key");
+    vi.stubEnv("FLEVOPAY_API_KEY", "");
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
