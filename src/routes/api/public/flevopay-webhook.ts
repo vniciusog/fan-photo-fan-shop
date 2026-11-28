@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { mapProviderStatus, mayUpdatePaymentStatus, PIX_PRODUCT_HASH } from "@/lib/pix-pricing";
+import { mapProviderStatus, mayUpdatePaymentStatus } from "@/lib/pix-pricing";
 
 async function sha256(v: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 function same(a: string, b: string) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/public/flevopay-webhook")({
     const parsed = body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "invalid" }, { status: 400 });
     const p = parsed.data;
-    if (p.external_id !== found.data.id || (p.transaction_id && found.data.provider_id && String(p.transaction_id) !== found.data.provider_id) || p.amount !== found.data.amount_cents || (p.product?.hash && p.product.hash !== PIX_PRODUCT_HASH)) return Response.json({ error: "mismatch" }, { status: 400 });
+    if (p.external_id !== found.data.id || (p.transaction_id && found.data.provider_id && String(p.transaction_id) !== found.data.provider_id) || p.amount !== found.data.amount_cents) return Response.json({ error: "mismatch" }, { status: 400 });
     const status = mapProviderStatus(p.status);
     if (mayUpdatePaymentStatus(found.data.status, status)) {
       const updated = await supabaseAdmin.from("pix_orders").update({ status, updated_at: new Date().toISOString() }).eq("id", found.data.id).eq("status", found.data.status);

@@ -1,4 +1,3 @@
-export const PIX_PRODUCT_HASH = "prod_86c0af23a7643eea";
 export const MODEL_PRICE_CENTS = [6878, 4698] as const;
 export const EXPRESS_SHIPPING_CENTS = 2190;
 

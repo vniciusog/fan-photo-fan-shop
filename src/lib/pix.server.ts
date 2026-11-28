@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mapProviderStatus, mayUpdatePaymentStatus, PIX_PRODUCT_HASH, pixAmountCents } from "./pix-pricing";
+import { mapProviderStatus, mayUpdatePaymentStatus, pixAmountCents } from "./pix-pricing";
 
 const digits = (v: string) => v.replace(/\D/g, "");
 const addressSchema = z.object({
@@ -68,7 +68,7 @@ export async function createPixPaymentHandler(input: unknown) {
   const origin = getRequestUrl().origin;
   const postback = origin.startsWith("https://") ? `${origin}/api/public/flevopay-webhook?order=${inserted.data.id}&token=${webhook}` : undefined;
   try {
-    const p = await requestPixProvider("/api/v1/transaction", { method: "POST", body: JSON.stringify({ amount, description: data.model ? "Ventilador Mesa e Parede Polishop" : "Ventilador de Coluna Polishop", reference: inserted.data.id, productHash: PIX_PRODUCT_HASH, ...(postback ? { postback_url: postback } : {}), customer: { name: a.nome, email: a.email, document: digits(a.cpf), phone: digits(a.telefone) }, address: { street: a.rua, number: a.numero, complement: a.complemento, neighborhood: a.bairro, city: a.cidade, state: a.uf, zipcode: digits(a.cep) } }) });
+    const p = await requestPixProvider("/api/v1/transaction", { method: "POST", body: JSON.stringify({ amount, description: data.model ? "Ventilador Mesa e Parede Polishop" : "Ventilador de Coluna Polishop", reference: inserted.data.id, source: "api_externa", ...(postback ? { postback_url: postback } : {}), customer: { name: a.nome, email: a.email, document: digits(a.cpf), phone: digits(a.telefone) }, address: { street: a.rua, number: a.numero, complement: a.complemento, neighborhood: a.bairro, city: a.cidade, state: a.uf, zipcode: digits(a.cep) } }) });
     if (p["status"] !== "success" || !p["qr_code"] || !(p["transaction_id"] ?? p["id"]) || Number(p["amount"]) !== amount) throw new Error("Pix não gerado ou valor divergente");
     const updated = await db.from("pix_orders").update({ provider_id: String(p["transaction_id"] ?? p["id"]), qr_code: String(p["qr_code"]), qr_image: p["qr_code_base64"] ? String(p["qr_code_base64"]) : null, expires_at: p["expires_at"] ? String(p["expires_at"]) : null, updated_at: new Date().toISOString() }).eq("id", inserted.data.id).select("*").single();
     if (updated.error || !updated.data) throw new Error("Pix gerado, mas não foi salvo");
