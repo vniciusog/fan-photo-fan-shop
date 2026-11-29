@@ -34,6 +34,6 @@ use the editor.
 - Checkout exit confirmation uses TanStack's navigation blocker with an accessible dialog and an explicit leave action; tab closing and reloading use the browser's native before-unload prompt because custom dialogs cannot replace it.
 - Pix checkout uses server-only provider helpers behind typed server functions, server-calculated cent amounts, and private orders scoped to a hashed HttpOnly guest cookie; browser roles cannot read customer data directly.
 - Pix notifications require a per-order callback capability and validated order identifiers; payment confirmation never comes from a client-selected status.
-- Handle FlevoPay failures consistently for creation and polling, logging only failure fields and returning safe messages, so diagnostics never expose customer data or credentials.
+- Handle Pix provider failures consistently for creation and polling, logging only failure fields and returning safe messages, so diagnostics never expose customer data or credentials.
 - Load the TikTok base pixel through the root observer only after the shared advertising gate permits it; send one page visit per pathname and revoke on opt-out, so SSR, duplicate mounts and blocked visits never emit advertising events.
-- FlevoPay calls use the project's own FLEVOPAY_API_KEY (X-API-Key, official host pagamento-processador.org.ua) when set, falling back to the workspace connector gateway, because the user's workspace role cannot create connector connections.
+- Pix uses DuckOficial (DUCK_PUBLIC_KEY/DUCK_SECRET_KEY headers, amounts sent in reais, identifier = order UUID without hyphens uppercased); webhooks only trigger a re-query of Duck, because the body is not signed.

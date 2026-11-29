@@ -11,7 +11,7 @@ export function mapProviderStatus(status: unknown) {
   const s = String(status ?? "").toLowerCase();
   if (["approved", "paid", "completed"].includes(s)) return "approved";
   if (["refunded", "refund"].includes(s)) return "refunded";
-  if (["disputed", "chargeback"].includes(s)) return "disputed";
+  if (["disputed", "chargeback", "charged_back"].includes(s)) return "disputed";
   if (["cancelled", "canceled"].includes(s)) return "cancelled";
   if (["expired"].includes(s)) return "expired";
   if (["failed", "refused", "rejected"].includes(s)) return "failed";

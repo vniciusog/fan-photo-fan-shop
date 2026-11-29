@@ -17,25 +17,39 @@ function validCpf(v: string) {
 }
 async function sha256(v: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 function token() { const b = crypto.getRandomValues(new Uint8Array(32)); return btoa(String.fromCharCode(...b)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c] ?? ""); }
+const DUCK_BASE = "https://api.duckoficial.com/api/v1";
 export async function requestPixProvider(path: string, init: RequestInit = {}) {
-  const direct = process.env["FLEVOPAY_API_KEY"];
-  const lovable = process.env["LOVABLE_API_KEY"]; const key = process.env["UDC_FLEVOPAY_API_KEY"];
-  let url: string; let auth: Record<string, string>;
-  if (direct) { url = `https://pagamento-processador.org.ua${path}`; auth = { "X-API-Key": direct }; }
-  else if (lovable && key) { url = `https://connector-gateway.lovable.dev/udc_flevopay${path}`; auth = { Authorization: `Bearer ${lovable}`, "X-Connection-Api-Key": key }; }
-  else throw new Error("Pagamento Pix indisponível");
-  const res = await fetch(url, { ...init, redirect: "manual", headers: { ...auth, "Content-Type": "application/json", ...(init.headers ?? {}) } });
+  const pub = process.env["DUCK_PUBLIC_KEY"]; const secret = process.env["DUCK_SECRET_KEY"];
+  if (!pub || !secret) throw new Error("Pagamento Pix indisponível");
+  const res = await fetch(`${DUCK_BASE}${path}`, { ...init, redirect: "manual", headers: { "x-public-key": pub, "x-secret-key": secret, "Content-Type": "application/json", ...(init.headers ?? {}) } });
   const text = await res.text();
   let payload: Record<string, unknown> | null = null;
   try { const parsed: unknown = JSON.parse(text); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>; } catch { /* Handle malformed responses below. */ }
-  if (!res.ok || payload?.["status"] === "error") {
+  if (!res.ok || payload?.["success"] === false) {
     // Provider failure fields only: never log customer data, credentials or QR payloads.
-    console.error("FlevoPay request failed", { status: res.status, message: typeof payload?.["message"] === "string" ? payload["message"] : typeof payload?.["error"] === "string" ? payload["error"] : "Resposta inválida", acquirer: typeof payload?.["acquirer"] === "string" ? payload["acquirer"] : null, via: direct ? "direct" : "gateway", server: res.headers.get("server"), ...(payload ? {} : { body: text.slice(0, 160) }) });
-    if (res.status === 400 || res.status === 422 || payload?.["status"] === "error") throw new Error("A FlevoPay recusou a geração do Pix. Entre em contato com a loja para verificar o pagamento.");
-    throw new Error("O serviço Pix está indisponível no momento. Entre em contato com a loja.");
+    const details = payload?.["details"] && typeof payload["details"] === "object" ? payload["details"] as Record<string, unknown> : null;
+    console.error("Duck request failed", { status: res.status, errorCode: typeof payload?.["errorCode"] === "string" ? payload["errorCode"] : null, message: typeof payload?.["message"] === "string" ? payload["message"] : "Resposta inválida", field: typeof details?.["field"] === "string" ? details["field"] : null });
+    if (res.status === 400 || res.status === 409 || res.status === 422) throw new Error("A operadora recusou a geração do Pix. Revise os dados ou entre em contato com a loja.");
+    throw new Error("O serviço Pix está indisponível no momento. Tente novamente em instantes.");
   }
   if (!payload) throw new Error("Resposta inválida do Pix");
   return payload;
+}
+/** Duck requires a 26-35 char uppercase alphanumeric identifier; the order UUID without hyphens has 32. */
+export const duckIdentifier = (orderId: string) => orderId.replace(/-/g, "").toUpperCase();
+export const toReais = (cents: number) => Math.round(cents) / 100;
+/** Ask Duck for the real status of an order and save it; webhooks and polling both use this. */
+export async function syncOrderStatus(order: { id: string; status: string; provider_id: string | null; amount_cents: number }) {
+  if (order.status !== "pending" || !order.provider_id) return null;
+  const p = await requestPixProvider(`/transactions?id=${encodeURIComponent(order.provider_id)}`);
+  const t = (p["data"] && typeof p["data"] === "object" ? p["data"] : {}) as Record<string, unknown>;
+  if (Math.round(Number(t["amount"]) * 100) !== order.amount_cents || (t["externalId"] && t["externalId"] !== duckIdentifier(order.id))) throw new Error("Confirmação de pagamento divergente");
+  const status = mapProviderStatus(t["status"]);
+  if (!mayUpdatePaymentStatus(order.status, status)) return null;
+  const db = await admin();
+  const updated = await db.from("pix_orders").update({ status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("status", order.status).select("*").maybeSingle();
+  if (updated.error) throw new Error("Não foi possível salvar a confirmação");
+  return updated.data;
 }
 async function admin() { return (await import("@/integrations/supabase/client.server")).supabaseAdmin; }
 async function scopeHash(create: boolean) {
@@ -57,6 +71,8 @@ export async function createPixPaymentHandler(input: unknown) {
   const db = await admin();
   const existing = await db.from("pix_orders").select("*").eq("scope_hash", scope).eq("cart_hash", cart).maybeSingle();
   if (existing.error) throw new Error("Não foi possível consultar o pedido");
+  // A failed attempt that never produced a Pix charge may be retried with the same cart.
+  if (existing.data?.status === "failed" && !existing.data.provider_id) { await db.from("pix_orders").delete().eq("id", existing.data.id).eq("status", "failed"); existing.data = null; }
   if (existing.data) {
     if (["pending", "approved"].includes(existing.data.status)) return view(existing.data);
     throw new Error(existing.data.status === "creating" ? "Seu Pix ainda está sendo gerado. Aguarde antes de tentar novamente." : existing.data.status === "failed" ? "A geração anterior do Pix falhou. Entre em contato com a loja para verificar o pagamento." : "Esta cobrança não está disponível. Entre em contato com a loja antes de tentar novamente.");
@@ -66,11 +82,16 @@ export async function createPixPaymentHandler(input: unknown) {
   if (inserted.error || !inserted.data) throw new Error("Não foi possível criar o pedido");
   const { getRequestUrl } = await import("@tanstack/react-start/server");
   const origin = getRequestUrl().origin;
-  const postback = origin.startsWith("https://") ? `${origin}/api/public/flevopay-webhook?order=${inserted.data.id}&token=${webhook}` : undefined;
+  const postback = origin.startsWith("https://") ? `${origin}/api/public/duck-webhook?order=${inserted.data.id}&token=${webhook}` : undefined;
   try {
-    const p = await requestPixProvider("/api/v1/transaction", { method: "POST", body: JSON.stringify({ amount, description: data.model ? "Ventilador Mesa e Parede Polishop" : "Ventilador de Coluna Polishop", reference: inserted.data.id, source: "api_externa", ...(postback ? { postback_url: postback } : {}), customer: { name: a.nome, email: a.email, document: digits(a.cpf), phone: digits(a.telefone) }, address: { street: a.rua, number: a.numero, complement: a.complemento, neighborhood: a.bairro, city: a.cidade, state: a.uf, zipcode: digits(a.cep) } }) });
-    if (p["status"] !== "success" || !p["qr_code"] || !(p["transaction_id"] ?? p["id"]) || Number(p["amount"]) !== amount) throw new Error("Pix não gerado ou valor divergente");
-    const updated = await db.from("pix_orders").update({ provider_id: String(p["transaction_id"] ?? p["id"]), qr_code: String(p["qr_code"]), qr_image: p["qr_code_base64"] ? String(p["qr_code_base64"]) : null, expires_at: p["expires_at"] ? String(p["expires_at"]) : null, updated_at: new Date().toISOString() }).eq("id", inserted.data.id).select("*").single();
+    const name = data.model ? "Ventilador Mesa e Parede Polishop" : "Ventilador de Coluna Polishop";
+    const unit = pixAmountCents(data.model, 1, 0);
+    const products = [{ id: data.model ? "ventilador-mesa-parede" : "ventilador-coluna", name, quantity: data.quantity, price: toReais(unit) }, ...(data.shipping ? [{ id: "envio-expresso", name: "Envio expresso", quantity: 1, price: toReais(amount - unit * data.quantity) }] : [])];
+    const p = await requestPixProvider("/gateway/pix/receive", { method: "POST", body: JSON.stringify({ identifier: duckIdentifier(inserted.data.id), amount: toReais(amount), client: { name: a.nome, email: a.email, document: digits(a.cpf), phone: digits(a.telefone) }, products, ...(postback ? { callbackUrl: postback } : {}), ...(origin.startsWith("http") ? { originUrl: `${origin}/checkout` } : {}) }) });
+    const pix = (p["pix"] && typeof p["pix"] === "object" ? p["pix"] : {}) as Record<string, unknown>;
+    if (!p["transactionId"] || typeof pix["code"] !== "string" || !pix["code"]) throw new Error("Pix não gerado");
+    const img = typeof pix["image"] === "string" && pix["image"] ? pix["image"] : typeof pix["base64"] === "string" && pix["base64"] ? (pix["base64"].startsWith("data:") ? pix["base64"] : `data:image/png;base64,${pix["base64"]}`) : null;
+    const updated = await db.from("pix_orders").update({ provider_id: String(p["transactionId"]), qr_code: pix["code"], qr_image: img, updated_at: new Date().toISOString() }).eq("id", inserted.data.id).select("*").single();
     if (updated.error || !updated.data) throw new Error("Pix gerado, mas não foi salvo");
     if (updated.data.status === "creating") {
       const ready = await db.from("pix_orders").update({ status: "pending" }).eq("id", inserted.data.id).eq("status", "creating").select("*").maybeSingle();
@@ -87,14 +108,8 @@ export async function checkPixPaymentHandler(input: unknown) {
   const scope = await scopeHash(false); const db = await admin();
   const found = await db.from("pix_orders").select("*").eq("id", data.orderId).eq("scope_hash", scope).maybeSingle();
   if (!found.data) throw new Error("Pedido não encontrado");
-  if (found.data.status !== "pending" || !found.data.provider_id) return view(found.data);
-  const p = await requestPixProvider(`/api/v1/query?action=get_transaction&id=${encodeURIComponent(found.data.provider_id)}`);
-  if (Number(p["amount"]) !== found.data.amount_cents || p["external_id"] !== found.data.id) throw new Error("Confirmação de pagamento divergente");
-  const status = mapProviderStatus(p["status"]);
-  if (!mayUpdatePaymentStatus(found.data.status, status)) return view(found.data);
-  const updated = await db.from("pix_orders").update({ status, updated_at: new Date().toISOString() }).eq("id", found.data.id).eq("status", found.data.status).select("*").maybeSingle();
-  if (updated.error) throw new Error("Não foi possível salvar a confirmação");
-  if (updated.data) return view(updated.data);
+  const updated = await syncOrderStatus(found.data);
+  if (updated) return view(updated);
   const latest = await db.from("pix_orders").select("*").eq("id", found.data.id).single();
   return view(latest.data ?? found.data);
 }

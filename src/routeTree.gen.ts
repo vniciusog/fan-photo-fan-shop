@@ -12,7 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
-import { Route as ApiPublicFlevopayWebhookRouteImport } from './routes/api/public/flevopay-webhook'
+import { Route as ApiPublicDuckWebhookRouteImport } from './routes/api/public/duck-webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,50 +29,45 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
   path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicFlevopayWebhookRoute =
-  ApiPublicFlevopayWebhookRouteImport.update({
-    id: '/api/public/flevopay-webhook',
-    path: '/api/public/flevopay-webhook',
-    getParentRoute: () => rootRouteImport,
-  } as any)
+const ApiPublicDuckWebhookRoute = ApiPublicDuckWebhookRouteImport.update({
+  id: '/api/public/duck-webhook',
+  path: '/api/public/duck-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
   '/privacidade': typeof PrivacidadeRoute
-  '/api/public/flevopay-webhook': typeof ApiPublicFlevopayWebhookRoute
+  '/api/public/duck-webhook': typeof ApiPublicDuckWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
   '/privacidade': typeof PrivacidadeRoute
-  '/api/public/flevopay-webhook': typeof ApiPublicFlevopayWebhookRoute
+  '/api/public/duck-webhook': typeof ApiPublicDuckWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
   '/privacidade': typeof PrivacidadeRoute
-  '/api/public/flevopay-webhook': typeof ApiPublicFlevopayWebhookRoute
+  '/api/public/duck-webhook': typeof ApiPublicDuckWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/checkout' | '/privacidade' | '/api/public/flevopay-webhook'
+  fullPaths: '/' | '/checkout' | '/privacidade' | '/api/public/duck-webhook'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/checkout' | '/privacidade' | '/api/public/flevopay-webhook'
+  to: '/' | '/checkout' | '/privacidade' | '/api/public/duck-webhook'
   id:
-    | '__root__'
-    | '/'
-    | '/checkout'
-    | '/privacidade'
-    | '/api/public/flevopay-webhook'
+    '__root__' | '/' | '/checkout' | '/privacidade' | '/api/public/duck-webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CheckoutRoute: typeof CheckoutRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
-  ApiPublicFlevopayWebhookRoute: typeof ApiPublicFlevopayWebhookRoute
+  ApiPublicDuckWebhookRoute: typeof ApiPublicDuckWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -98,11 +93,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/flevopay-webhook': {
-      id: '/api/public/flevopay-webhook'
-      path: '/api/public/flevopay-webhook'
-      fullPath: '/api/public/flevopay-webhook'
-      preLoaderRoute: typeof ApiPublicFlevopayWebhookRouteImport
+    '/api/public/duck-webhook': {
+      id: '/api/public/duck-webhook'
+      path: '/api/public/duck-webhook'
+      fullPath: '/api/public/duck-webhook'
+      preLoaderRoute: typeof ApiPublicDuckWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -112,7 +107,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CheckoutRoute: CheckoutRoute,
   PrivacidadeRoute: PrivacidadeRoute,
-  ApiPublicFlevopayWebhookRoute: ApiPublicFlevopayWebhookRoute,
+  ApiPublicDuckWebhookRoute: ApiPublicDuckWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
